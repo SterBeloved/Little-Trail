@@ -24,7 +24,7 @@ function cleanData(v){
 }
 const empty=()=>({version:1,profile:Object.fromEntries(Object.keys(profileLimits).map(k=>[k,''])),walks:[]});
 let state=empty(),chosen=new Set(),shotURL='';
-function message(s){$('#message').textContent=s}
+function message(s){$('#message').textContent=s;if($('#record-error'))$('#record-error').textContent=s}
 try{const raw=localStorage.getItem(KEY);if(raw)state=cleanData(JSON.parse(raw))}catch{message('Could not read saved journal. Restore a backup or clear it below.／無法讀取檔案，請還原備份或清除資料。')}
 function save(next){try{localStorage.setItem(KEY,JSON.stringify(next));state=next;try{sessionStorage.removeItem(PENDING)}catch{}return true}catch{message('Could not save. Browser storage may be unavailable or full. Export a backup first.／儲存失敗，請先匯出備份並檢查瀏覽器儲存空間。');return false}}
 for(const [k,v] of Object.entries(state.profile))$('#profile').elements.namedItem(k).value=v;
@@ -38,18 +38,18 @@ function recordSummary(r,privateNotes=true){
 }
 function updateContext(){
  const parts=['DAY HIKE ONLY. Historical records are user-confirmed references, not a fitness diagnosis. Current trip requests override past preferences.／僅規劃一日徒步；歷史記錄為本人確認的參考，本次要求優先。'];
- if($('#include-profile').checked)for(const [k,v] of Object.entries(state.profile))if(k!=='nickname'&&v)parts.push(k+': '+v);
+ if($('#include-profile').checked)for(const [k,v] of Object.entries(state.profile))if(k!=='nickname'&&v)parts.push('長期偏好 · '+({exercise:'平日運動',preferences:'風景與目標',gear:'已有裝備',food:'飲食偏好'}[k]||k)+': '+v);
  const selected=state.walks.filter(r=>r.use&&chosen.has(r.id)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
  selected.forEach(r=>parts.push(recordSummary(r)));
  const active=selected.length||$('#include-profile').checked&&Object.values(state.profile).some(Boolean);
- const full=parts.join('\n\n');$('#context').value=active?(full.length>850?full.slice(0,850)+'\n[Summary shortened／摘要已縮短]':full):'';$('#apply').disabled=!active;
+ const full=parts.join('\n\n');$('#context').value=active?full:'';$('#apply').disabled=!active||full.length>950;if(active&&full.length>950)message('引用摘要超過950字元，請減少所選記錄或偏好後再套用。');
 }
 function render(){
  $('#walks').replaceChildren();const sorted=[...state.walks].sort((a,b)=>b.date.localeCompare(a.date));
  $('#totals').textContent=sorted.length+' walks saved · 已記錄 '+sorted.length+' 次徒步';
  if(!sorted.length)$('#walks').append(el('p','Your first walk belongs here.／從第一條徒步記錄開始。'));
  sorted.forEach(r=>{
- const box=el('article',undefined,'walk');box.append(el('h3',r.route),el('p',r.date+' · Private／私人'));
+ const box=el('article',undefined,'walk');box.append(el('h3',r.route),el('p',r.date+' · '+[r.distance!==null?r.distance+' km':null,r.ascent!==null?'↑ '+r.ascent+' m':null,r.hours!==null?r.hours+' h':null].filter(Boolean).join(' · ')));const rename=el('button','重新命名','secondary');rename.type='button';rename.onclick=()=>{const input=el('input');input.value=r.route;input.maxLength=180;input.setAttribute('aria-label','路線名字');const done=el('button','儲存名字');done.type='button';done.onclick=()=>{if(!input.value.trim())return;const walks=state.walks.map(w=>w.id===r.id?{...w,route:input.value.trim()}:w);if(save({...state,walks}))render()};box.prepend(input,done);input.hidden=done.hidden=true;rename.onclick=()=>{input.hidden=done.hidden=false;input.focus()};rename.click()};box.append(rename);
  const details=el('details');details.append(el('summary','View record · 查看記錄'),el('p',recordSummary(r)));box.append(details);
  const actions=el('div',undefined,'actions'),edit=el('button','Edit · 編輯','secondary'),del=el('button','Delete · 刪除','secondary');edit.type=del.type='button';
  edit.onclick=()=>{for(const k of ['id',...textKeys,...numberKeys])$('#record').elements.namedItem(k).value=r[k]??'';$('#record').elements.namedItem('use').checked=r.use;$('#cancel-edit').hidden=false;$('#save-record').textContent='Save changes · 儲存修改';openRecord();$('#record').elements.route.focus()};
@@ -59,10 +59,10 @@ function render(){
  $('#walks').append(box);
  });updateContext();
 }
-function resetRecord(){$('#record').reset();$('#record').elements.id.value='';$('#cancel-edit').hidden=true;$('#save-record').textContent='Save walk · 儲存記錄';if(shotURL)URL.revokeObjectURL(shotURL);shotURL='';$('#shot-preview').hidden=true}
+function resetRecord(){window.completingTrip=null;$('#record').reset();$('#record').elements.id.value='';$('#cancel-edit').hidden=true;$('#save-record').textContent='Save walk · 儲存記錄';if(shotURL)URL.revokeObjectURL(shotURL);shotURL='';$('#shot-preview').hidden=true}
 $('#cancel-edit').onclick=resetRecord;
-$('#record').onsubmit=e=>{e.preventDefault();const raw=Object.fromEntries(new FormData(e.currentTarget));raw.id=raw.id||crypto.randomUUID();raw.use=e.currentTarget.elements.namedItem('use').checked;for(const k of numberKeys)raw[k]=raw[k]===''?null:Number(raw[k]);
- try{const r=cleanRecord(raw);if(state.walks.length>=300&&!state.walks.some(x=>x.id===r.id))throw Error('Maximum 300 walks');if(!confirm('Save these checked values? Blank measurements remain unknown.／確認儲存已核對的數據？空白數值會保留為未知。'))return;const walks=state.walks.filter(x=>x.id!==r.id).concat(r);if(save({...state,walks})){if(!r.use)chosen.delete(r.id);resetRecord();closeRecord();render();message('Walk saved.／已儲存徒步記錄。')}}catch{message('Check the date and measurements. Moving hours must not exceed total hours. Maximum 300 walks.／請檢查日期和數據，移動時數不可超過總時數；最多保存300次記錄。')}
+$('#record').onsubmit=e=>{e.preventDefault();const raw=Object.fromEntries(new FormData(e.currentTarget));raw.id=raw.id||(window.completingTrip?'trip-'+window.completingTrip:crypto.randomUUID());raw.use=e.currentTarget.elements.namedItem('use').checked;for(const k of numberKeys)raw[k]=raw[k]===''?null:Number(raw[k]);
+ try{const r=cleanRecord(raw);if(state.walks.length>=300&&!state.walks.some(x=>x.id===r.id))throw Error('Maximum 300 walks');const walks=state.walks.filter(x=>x.id!==r.id).concat(r);if(save({...state,walks})){if(!r.use)chosen.delete(r.id);if(window.completingTrip){try{const v=TrailTrips.read(),t=v.trips.find(t=>t.id===window.completingTrip);if(t){t.status='completed';t.recordId=r.id;TrailTrips.write(v)}window.completingTrip=null;window.renderUpcoming?.()}catch{message('記錄已儲存，但行程狀態未能更新。')}}resetRecord();closeRecord();render();message('Walk saved.／已儲存徒步記錄。')}}catch{message('Check the date and measurements. Moving hours must not exceed total hours. Maximum 300 walks.／請檢查日期和數據，移動時數不可超過總時數；最多保存300次記錄。')}
 };
 $('#include-profile').onchange=updateContext;
 $('#screenshot').onchange=e=>{if(shotURL)URL.revokeObjectURL(shotURL);$('#shot-preview').hidden=true;const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>12*1024*1024){message('Choose a PNG, JPEG or WebP image under 12 MB.／請選12 MB以下圖片。');return}shotURL=URL.createObjectURL(f);$('#shot-preview').src=shotURL;$('#shot-preview').hidden=false};
