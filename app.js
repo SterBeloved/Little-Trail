@@ -19,7 +19,7 @@ $('#next').onclick=()=>{if(validate(step))showStep(step+1)};$('#back').onclick=(
 $('#original').href=cfg.difyUrl||'https://udify.app/workflow/712OufqxYO2EAtSM';
 $('#connection-note').hidden=Boolean(cfg.endpoint);
 
-function collect(){const data=Object.fromEntries(new FormData($('#plan-form')));for(const k of ['available_hours','trip_budget','gear_budget']){if(data[k]==='')delete data[k];else data[k]=Number(data[k])}if($('#use-history')?.checked&&historyContext)data.last_hike=(data.last_hike? 'Current note／本次補充: '+data.last_hike+'\n\n':'')+historyContext;return data}
+function collect(){const data=Object.fromEntries(new FormData($('#plan-form')));for(const k of ['available_hours','trip_budget','gear_budget']){if(data[k]==='')delete data[k];else data[k]=Number(data[k])}if($('#use-history')?.checked&&historyContext)data.last_hike=(data.last_hike? 'Current note／本次補充: '+data.last_hike+'\n\n':'')+historyContext;const prep=[['trip-food','Prepared food／本次已備路餐'],['trip-water','Water／本次飲水'],['trip-gear','Packed gear／本次攜帶裝備']].map(([id,label])=>document.getElementById(id)?.value.trim()?label+': '+document.getElementById(id).value.trim():'').filter(Boolean).join('\n');if(prep)data.preferences_requests=(data.preferences_requests||'')+'\nCurrent trip preparation (takes priority over historical preferences)／本次準備（優先於歷史偏好）:\n'+prep;return data}
 function detailsText(){return Object.entries(collect()).map(([k,v])=>k+': '+v).join('\n')}
 async function copy(text){try{await navigator.clipboard.writeText(text);toast('Copied · 已複製')}catch{toast('Copy unavailable here. Use Save .md instead.／此環境無法複製，請使用下載。')}}
 $('#handoff-copy').onclick=()=>copy(detailsText());
@@ -68,4 +68,5 @@ feedbackForm.addEventListener('submit',async ev=>{
     status.textContent='Could not send. Please try again.／未能傳送，請重試。';
   }finally{button.disabled=false}
 });
+
 

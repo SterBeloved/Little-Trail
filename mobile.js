@@ -1,0 +1,11 @@
+'use strict';
+const journalPage=location.pathname.endsWith('journal.html');
+const nav=document.createElement('nav');nav.className='bottom-tabs';nav.setAttribute('aria-label','主要導航');
+for(const [href,title,icon,active] of [['./index.html','路線推薦','⌁',!journalPage],['./journal.html','徒步記錄','▤',journalPage]]){const a=document.createElement('a');a.href=href;a.textContent=icon+' '+title;if(active)a.setAttribute('aria-current','page');nav.append(a)}document.body.append(nav);
+window.openRecord=()=>{document.getElementById('record-section').classList.add('is-open');document.body.classList.add('drawer-open')};
+window.closeRecord=()=>{document.getElementById('record-section').classList.remove('is-open');document.body.classList.remove('drawer-open');document.getElementById('new-walk')?.focus()};
+if(journalPage){document.getElementById('new-walk').onclick=()=>{resetRecord();openRecord()};document.getElementById('close-record').onclick=closeRecord;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeRecord()})}
+let touch;
+document.addEventListener('touchstart',e=>{if(e.touches.length===1)touch={x:e.touches[0].clientX,y:e.touches[0].clientY,target:e.target}}, {passive:true});
+document.addEventListener('touchend',e=>{if(!touch)return;const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y;const interactive=touch.target.closest('input,textarea,button,select,label');touch=null;if(interactive||Math.abs(dx)<85||Math.abs(dx)<Math.abs(dy)*1.5)return;if(document.body.classList.contains('drawer-open')){if(dx>0)closeRecord();return}if(dx>0&&journalPage)location.href='./index.html';if(dx<0&&!journalPage)location.href='./journal.html'}, {passive:true});
+if(!journalPage){const key='little-trail-current-preparation-v1',ids=['trip-food','trip-water','trip-gear'];try{const saved=JSON.parse(localStorage.getItem(key)||'{}');for(const id of ids)if(typeof saved[id]==='string')document.getElementById(id).value=saved[id]}catch{}for(const id of ids)document.getElementById(id).addEventListener('input',()=>{try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(ids.map(id=>[id,document.getElementById(id).value]))));document.getElementById('prep-status').textContent='本次準備已暫存，可隨時修改或清空。'}catch{document.getElementById('prep-status').textContent='未能暫存本次準備。'}})}
