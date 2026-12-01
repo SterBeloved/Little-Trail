@@ -4,7 +4,7 @@ const $=s=>document.querySelector(s);
 const textKeys=['route','date','effort','source','party','food','gear','recovery'];
 const numberKeys=['distance','ascent','hours','moving','heart'];
 const bounds={distance:[0,200],ascent:[0,15000],hours:[.1,24],moving:[.1,24],heart:[30,250]};
-const limits={route:180,date:10,effort:1,source:10,party:5,food:300,gear:300,recovery:400};
+const limits={route:180,date:10,effort:1,source:10,party:5,food:1200,gear:500,recovery:400};
 const profileLimits={nickname:60,exercise:180,preferences:300,gear:300,food:200};
 function cleanRecord(r){
  if(!r||typeof r!=='object')throw Error('Invalid record');
