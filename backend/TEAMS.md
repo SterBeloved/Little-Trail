@@ -1,5 +1,9 @@
 # Team service deployment
 
+## Paused deployment checkpoint
+
+The team frontend and backend source have been committed. Backend SQLite tests passed for captain/member authorization, two-device notices, read acknowledgements, invite rotation and team isolation. The team migration and Worker deployment have not been applied to production: Cloudflare dashboard login returned 403 in the cloud browser. The user asked to retain this work and proceed with other features. Do not retry sign-in unless requested. Resume with the additive migration and existing Worker deployment below after access is restored.
+
 The frontend is at `teams.html`. It uses the existing configured Worker origin; no credentials belong in config.js.
 
 1. Keep the deployed `little-trail-api` Worker bindings, secrets and existing statistics tables.
