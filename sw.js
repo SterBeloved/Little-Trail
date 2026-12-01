@@ -1,6 +1,6 @@
 /* Only public application assets are cached. No API, team credentials or remote pages. */
-const CACHE='little-trail-offline-departure-v1';
-const FILES=['trip.html','trip.js','trip-data.js','trip.css','trips.js','checklist.js','journal.css','mobile.css','teams.css','team-core.js','config.js','index.html','styles.css','app.js','mobile.js','journal.html','journal.js','reviews.js'];
+const CACHE='little-trail-offline-departure-v2';
+const FILES=['trip.html','trip.js','trip-data.js','trip.css','trips.js','checklist.js','journal.css','mobile.css','teams.css','team-core.js','config.js','index.html','styles.css','app.js','mobile.js','journal.html','journal.js','reviews.js','backup.html','backup.css','backup.js','backup-model.js','vendor/fflate.js'];
 const base=new URL('./',self.location.href),urls=FILES.map(name=>new URL(name,base).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(urls.map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('little-trail-offline-')&&key!==CACHE)await caches.delete(key);await self.clients.claim()})()));
