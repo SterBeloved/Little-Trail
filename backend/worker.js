@@ -104,6 +104,7 @@ async function admin(request,env,url){
 }
 export default {async fetch(request,env,ctx){
   const url=new URL(request.url),path=url.pathname;
+  if(path==='/teams'||path.startsWith('/teams/'))return handleTeams(request,env,url);
   if(path==='/admin'||path.startsWith('/admin/'))return admin(request,env,url);
   const origin=request.headers.get('Origin');const allowed=(env.ALLOWED_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
   if(!origin||!allowed.includes(origin))return new Response('Origin not allowed',{status:403,headers:SAFE_HEADERS});
@@ -190,3 +191,64 @@ function loginPage(error=''){
 const LOGIN_HTML=String.raw`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in to Little Trail</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&family=Noto+Serif+TC:wght@400;500;600&display=swap" rel="stylesheet"><style>
 *{box-sizing:border-box}body{margin:0;background:#e8e7dd;color:#33463b;font:14px/1.65 'DM Sans',sans-serif}small{display:block;font-weight:400;color:#687869}a,button,input{font:inherit;color:inherit}a{text-decoration:none}button{cursor:pointer}.top{max-width:820px;margin:auto;display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #cbd1c2}.brand{font:500 29px/1 'Cormorant Garamond',Georgia,serif}.brand small{font:8px/1.4 'DM Sans',sans-serif;letter-spacing:.14em;margin-top:8px}.back{font-size:12px}.back small{font-size:11px}main{min-height:calc(100svh - 90px);display:grid;place-items:center;padding:28px 18px}.login-card{background:#f5f3e9;width:100%;max-width:420px;border:1px solid #ccd2c2;border-radius:6px;padding:30px;box-shadow:0 14px 50px #33463b0c}h1{font:500 34px/1.1 'Cormorant Garamond',Georgia,serif;margin:0 0 7px}.subtitle{font:13px/1.8 'Noto Serif TC',serif;margin:0 0 25px;color:#687869}label{display:block;font-size:14px;margin:18px 0 7px}label small{font:12px/1.8 'Noto Serif TC',serif}input{width:100%;display:block;min-height:48px;padding:12px;border:1px solid #cfd6c6;border-radius:3px;background:#faf9f2;font-size:16px}input:focus{border-color:#69816a}button{width:100%;margin-top:24px;min-height:52px;padding:11px 18px;text-align:left;background:#33463b;border:1px solid #33463b;border-radius:3px;color:#f5f3e9;font-size:14px}button small{color:#d4decf;font-size:12px}button:hover{background:#46634f}.message{font-size:13px;background:#eee5d6;padding:10px 12px;margin-top:18px}.note{font-size:11px;color:#687869;margin:18px 0 0}.note small{font-size:11px}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #597c6d;outline-offset:4px}@media(max-width:480px){.top{padding:15px 18px}.brand{font-size:26px}.login-card{padding:25px 22px}h1{font-size:31px}main{padding:24px 14px}.back{font-size:11px}}
 </style></head><body><header class="top"><a class="brand" href="https://sterbeloved.github.io/Little-Trail/">little trail<small>HONG KONG · 香港</small></a><a class="back" href="https://sterbeloved.github.io/Little-Trail/">Back to planner<small>返回規劃器</small></a></header><main><section class="login-card" aria-labelledby="login-title"><h1 id="login-title">Welcome back</h1><p class="subtitle">登入私人統計頁</p><!--LOGIN_MESSAGE--><form method="POST" action="/admin/login"><label for="username">Username<small>帳號</small></label><input id="username" name="username" value="admin" autocomplete="username" required maxlength="40"><label for="password">Password<small>密碼</small></label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">Sign in<small>登入</small></button></form><p class="note">Use your statistics password.<small>請使用統計頁密碼。</small></p></section></main></body></html>`;
+
+// Team membership uses per-device random bearer tokens; only hashes are stored.
+export async function handleTeams(request,env,url){
+ const origin=request.headers.get('Origin'),allowed=(env.ALLOWED_ORIGINS||'').split(',').map(x=>x.trim());
+ const headers={...SAFE_HEADERS,'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':allowed.includes(origin)?origin:'null',Vary:'Origin','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization'};
+ const reply=(data,status=200)=>Response.json(data,{status,headers});
+ if(!origin||!allowed.includes(origin))return reply({error:'來源不允許'},403);
+ if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+ if(!['GET','POST'].includes(request.method))return reply({error:'方法不支援'},405);
+ if(!env.STATS_DB)return reply({error:'團隊服務尚未啟用'},503);
+ const db=env.STATS_DB,path=url.pathname;
+ try{
+ if(path==='/teams/health'){await db.prepare('SELECT id FROM trail_teams LIMIT 1').first();return reply({available:true,version:'teams-v1'})}
+ const auth=request.headers.get('Authorization')||'',token=auth.startsWith('Bearer ')?auth.slice(7):'';
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token))return reply({error:'請先建立或加入團隊'},401);
+ const tokenHash=await hash(token),minute=Math.floor(Date.now()/60000),ip=await hash('teams:'+(request.headers.get('CF-Connecting-IP')||'unknown'));
+ const entry=['/teams/create','/teams/join'].includes(path),limit=entry?12:90;
+ const bucket=(entry?'join:':'read:')+ip+':'+minute;
+ const count=await db.prepare('INSERT INTO trail_team_limits (bucket,attempts,expires_at) VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts').bind(bucket,(minute+2)*60000).first();
+ if(count.attempts>limit)return reply({error:'操作太頻繁，請稍後一分鐘再試'},429);
+ await db.prepare('DELETE FROM trail_team_limits WHERE expires_at < ?').bind(Date.now()).run();
+ let body={};if(request.method==='POST'){const raw=await request.text();if(raw.length>6000)return reply({error:'內容太長'},413);try{body=JSON.parse(raw)}catch{return reply({error:'資料格式不正確'},400)}if(!body||typeof body!=='object'||Array.isArray(body))return reply({error:'資料格式不正確'},400)}
+ const str=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=max?x.trim():null;
+ const existing=await db.prepare('SELECT * FROM trail_members WHERE token_hash=?').bind(tokenHash).first();
+ if(path==='/teams/create'&&request.method==='POST'){
+ if(existing)return reply({team_id:existing.team_id,role:existing.role});
+ const name=str(body.name,80),nickname=str(body.nickname,40);if(!name||!nickname)return reply({error:'請填隊名（80字內）及暱稱（40字內）'},400);
+ const id=crypto.randomUUID(),member=crypto.randomUUID(),code=makeTeamCode(),now=Date.now();
+ await db.batch([db.prepare('INSERT INTO trail_teams (id,name,join_code,created_at) VALUES (?,?,?,?)').bind(id,name,code,now),db.prepare('INSERT INTO trail_members (id,team_id,token_hash,nickname,role,joined_at) VALUES (?,?,?,?,?,?)').bind(member,id,tokenHash,nickname,'captain',now)]);return reply({team_id:id,role:'captain'},201)
+ }
+ if(path==='/teams/join'&&request.method==='POST'){
+ const code=typeof body.code==='string'?body.code.replace(/[\s-]/g,'').toUpperCase():'';if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code))return reply({error:'請輸入8位隊伍編號'},400);
+ const team=await db.prepare('SELECT id FROM trail_teams WHERE join_code=?').bind(code).first();if(!team)return reply({error:'隊伍編號無效或已更換'},404);
+ if(existing){if(existing.team_id!==team.id)return reply({error:'請重新開始入隊'},409);return reply({team_id:team.id,role:existing.role})}
+ const nickname=str(body.nickname,40);if(!nickname)return reply({error:'請填寫暱稱（40字內）'},400);
+ const result=await db.prepare("INSERT INTO trail_members (id,team_id,token_hash,nickname,role,joined_at) SELECT ?,?,?,?,'member',? WHERE (SELECT COUNT(*) FROM trail_members WHERE team_id=?)<200").bind(crypto.randomUUID(),team.id,tokenHash,nickname,Date.now(),team.id).run();if(!result.meta?.changes)return reply({error:'此隊伍已達200人上限'},409);return reply({team_id:team.id,role:'member'},201)
+ }
+ const match=path.match(/^\/teams\/([a-f0-9-]{36})(?:\/(notices|read|invite|leave))?$/);if(!match)return reply({error:'找不到此功能'},404);
+ const id=match[1],action=match[2]||'';if(!existing||existing.team_id!==id)return reply({error:'你尚未加入此隊伍'},403);
+ const team=await db.prepare('SELECT * FROM trail_teams WHERE id=?').bind(id).first();if(!team)return reply({error:'隊伍不存在'},404);
+ if(request.method==='GET'&&!action){
+ const members=(await db.prepare('SELECT id,nickname,role FROM trail_members WHERE team_id=? ORDER BY joined_at,id').bind(id).all()).results;
+ const notices=(await db.prepare('SELECT n.id,n.title,n.body,n.created_at,m.nickname AS author,(SELECT COUNT(*) FROM trail_members r WHERE r.team_id=n.team_id AND r.last_read>=n.id) AS read_count FROM trail_notices n JOIN trail_members m ON m.id=n.author_id WHERE n.team_id=? ORDER BY n.id DESC LIMIT 100').bind(id).all()).results;
+ const unread=await db.prepare('SELECT COUNT(*) AS count FROM trail_notices WHERE team_id=? AND id>?').bind(id,existing.last_read).first();
+ return reply({team:{id:team.id,name:team.name,created_at:team.created_at,...(existing.role==='captain'?{join_code:team.join_code}:{})},me:{id:existing.id,nickname:existing.nickname,role:existing.role,last_read:existing.last_read},members,notices,unread:unread.count})
+ }
+ if(request.method!=='POST')return reply({error:'方法不支援'},405);
+ if(action==='read'){
+ const n=Number(body.notice_id);if(!Number.isSafeInteger(n)||n<1)return reply({error:'通知編號無效'},400);const notice=await db.prepare('SELECT id FROM trail_notices WHERE id=? AND team_id=?').bind(n,id).first();if(!notice)return reply({error:'通知不存在'},404);await db.prepare('UPDATE trail_members SET last_read=MAX(last_read,?) WHERE id=?').bind(n,existing.id).run();return reply({ok:true})
+ }
+ if(action==='leave'){if(existing.role==='captain')return reply({error:'隊長需保留管理權，暫不支援隊長退出'},409);await db.prepare('DELETE FROM trail_members WHERE id=?').bind(existing.id).run();return reply({ok:true})}
+ if(existing.role!=='captain')return reply({error:'只有隊長可以操作'},403);
+ if(action==='notices'){
+ const title=str(body.title,100),content=str(body.body,2000);if(!title||!content||typeof body.request_id!=='string'||!/^[a-f0-9-]{36}$/.test(body.request_id))return reply({error:'請填標題（100字內）和通知內容（2,000字內）'},400);
+ await db.prepare('INSERT INTO trail_notices (team_id,author_id,title,body,request_id,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(team_id,request_id) DO NOTHING').bind(id,existing.id,title,content,body.request_id,Date.now()).run();return reply({ok:true},201)
+ }
+ if(action==='invite'){const code=makeTeamCode();await db.prepare('UPDATE trail_teams SET join_code=? WHERE id=?').bind(code,id).run();return reply({join_code:code})}
+ return reply({error:'找不到此功能'},404)
+ }catch(e){console.warn('team_service_error');return reply({error:'團隊服務暫不可用；如首次啟用，請先完成資料表設定'},503)}
+}
+export function makeTeamCode(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',bytes=crypto.getRandomValues(new Uint8Array(8));return [...bytes].map(b=>alphabet[b%32]).join('')}
