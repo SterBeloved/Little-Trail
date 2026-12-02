@@ -2,7 +2,7 @@
 (function(root){
  const key='little-trail-undo-v1',baselines=new WeakMap();let plannerDirty=false,skipUnload=false;
  const snapshot=form=>JSON.stringify([...form.querySelectorAll('input,textarea,select')].filter(n=>n.type!=='file').map(n=>[n.name||n.id,n.value,n.checked]));
- const tracked=form=>form?.matches('#record,#profile,#departure-form,.checklist-editor,.checklist-add,#adopt-form')||form?.id==='plan-form'&&plannerDirty;
+ const tracked=form=>form?.matches('#record,#profile,#departure-form,.checklist-editor,.checklist-add,#adopt-form,.option-editor')||form?.id==='plan-form'&&plannerDirty;
  function markClean(form){if(form)baselines.set(form,snapshot(form))}
  function dirty(form){return form?.isConnected&&baselines.has(form)&&baselines.get(form)!==snapshot(form)}
  function unsaved(){return plannerDirty||[...document.querySelectorAll('form')].some(f=>tracked(f)&&dirty(f))||[...document.querySelectorAll('.section-editor,#gpx-text')].some(n=>n.dataset.trailChanged==='true')}
