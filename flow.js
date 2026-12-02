@@ -9,4 +9,4 @@
  const retry=make('button','依目前資料重新生成'),note=make('p');retry.id='retry-generation';retry.type='button';retry.hidden=true;note.id='generation-recovery-note';note.hidden=true;note.setAttribute('role','status');document.getElementById('form-error').after(note,retry);retry.onclick=()=>document.getElementById('plan-form').requestSubmit();
  root.TrailRunRecovery={begin(){retry.hidden=note.hidden=true;result.inert=true;result.setAttribute('aria-busy','true')},failed(stopped){retry.hidden=note.hidden=false;note.textContent=(stopped?'已停止本次等待。':'本次生成未完成。')+'表單資料和上一份推薦均保留；重新生成會使用目前填寫資料，不會自動重試。'},end(){result.inert=false;result.removeAttribute('aria-busy')}};
  let printState=null;window.addEventListener('beforeprint',()=>{printState=[full.open,checks.open];full.open=checks.open=true});window.addEventListener('afterprint',()=>{if(printState){[full.open,checks.open]=printState;printState=null}});if(!result.hidden)render(previewMode);
-})();
+})(window);
