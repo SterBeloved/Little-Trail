@@ -1,0 +1,21 @@
+/* Recent local undo receipts and warnings for forms that have not been saved. */
+(function(root){
+ const key='little-trail-undo-v1',baselines=new WeakMap();let plannerDirty=false,skipUnload=false;
+ const snapshot=form=>JSON.stringify([...form.querySelectorAll('input,textarea,select')].filter(n=>n.type!=='file').map(n=>[n.name||n.id,n.value,n.checked]));
+ const tracked=form=>form?.matches('#record,#profile,#departure-form,.checklist-editor,.checklist-add,#adopt-form')||form?.id==='plan-form'&&plannerDirty;
+ function markClean(form){if(form)baselines.set(form,snapshot(form))}
+ function dirty(form){return form?.isConnected&&baselines.has(form)&&baselines.get(form)!==snapshot(form)}
+ function unsaved(){return plannerDirty||[...document.querySelectorAll('form')].some(f=>tracked(f)&&dirty(f))||[...document.querySelectorAll('.section-editor,#gpx-text')].some(n=>n.dataset.trailChanged==='true')}
+ function allowLeave(){if(!unsaved())return true;if(!confirm('有尚未儲存的修改。離開會捨棄這些修改，是否繼續？'))return false;skipUnload=true;setTimeout(()=>skipUnload=false,1500);return true}
+ document.addEventListener('focusin',e=>{const f=e.target.closest('form');if(tracked(f)&&!baselines.has(f))markClean(f)},true);
+ document.addEventListener('input',e=>{if(e.target.matches('.section-editor,#gpx-text'))e.target.dataset.trailChanged='true'},true);
+ window.addEventListener('beforeunload',e=>{if(skipUnload){skipUnload=false;return}if(unsaved()){e.preventDefault();e.returnValue=''}});
+ document.addEventListener('click',e=>{const control=e.target.closest('#shopping-checklists .checklist-row button,#shopping-checklists input[type=checkbox],#shopping-checklists .buy-selected');if(control&&!control.classList.contains('checklist-select')){for(const f of document.querySelectorAll('.checklist-editor,.checklist-add'))if(!f.contains(control)&&dirty(f)&&!root.TrailSafety.allowFormClose(f)){e.preventDefault();e.stopImmediatePropagation();return}}const a=e.target.closest('a[href]');if(!a||a.target==='_blank'||a.download||e.ctrlKey||e.metaKey)return;const u=new URL(a.href,location.href);if(u.origin===location.origin&&u.pathname===location.pathname&&u.search===location.search)return;if(!allowLeave()){e.preventDefault();e.stopImmediatePropagation()}},true);
+ function receipts(){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v.slice(0,20):[]}catch{return []}}
+ const bar=document.createElement('aside');bar.className='undo-bar';bar.hidden=true;bar.setAttribute('aria-label','最近操作撤銷');const note=document.createElement('span');note.setAttribute('role','status');const undo=document.createElement('button');undo.type='button';undo.textContent='撤銷';bar.append(note,undo);document.body.append(bar);
+ function refresh(){const rows=receipts();bar.hidden=!rows.length;if(rows.length)note.textContent=rows[0].label+' · 可撤銷最近'+rows.length+'項操作'}
+ function add(entry){try{const rows=receipts();rows.unshift({...entry,id:crypto.randomUUID(),created:Date.now()});localStorage.setItem(key,JSON.stringify(rows.slice(0,20)));refresh();return true}catch{return false}}
+ undo.onclick=()=>{try{const rows=receipts(),entry=rows[0];if(!entry)return;const journal=JSON.parse(localStorage.getItem('little-trail-journal-v1')||'{"version":1,"profile":{},"walks":[]}'),trips=TrailTrips.read(),result=TrailOrganizeCore.undo(entry,journal,trips);if([...document.querySelectorAll('.checklist-editor,.checklist-add')].some(dirty)||result.target==='journal'&&dirty(document.getElementById('profile')))throw Error('請先儲存或取消正在編輯的內容，再撤銷');if(result.target==='journal')localStorage.setItem('little-trail-journal-v1',JSON.stringify(result.journal));else TrailTrips.write(result.trips);rows.shift();localStorage.setItem(key,JSON.stringify(rows));document.dispatchEvent(new CustomEvent('trail-local-restored',{detail:{target:result.target}}));TrailChecklist?.refresh?.();refresh();if(bar.hidden){bar.hidden=false;note.textContent='已撤銷';undo.hidden=true;setTimeout(()=>{undo.hidden=false;refresh()},2500)}}catch(e){note.textContent=e.message}};
+ document.addEventListener('trail-local-restored',()=>{});refresh();
+ root.TrailSafety={add,markClean,dirty,allowLeave,allowFormClose:form=>{if(!dirty(form))return true;if(!confirm('這份表單尚未儲存，是否捨棄修改並返回？'))return false;markClean(form);return true},setPlannerDirty:value=>plannerDirty=value};
+})(window);
